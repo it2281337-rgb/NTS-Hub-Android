@@ -10,8 +10,8 @@ android {
         minSdk 26
         targetSdk 35
         // Proposed next number; compare with the installed release before shipping.
-        versionCode 4
-        versionName '1.0.3'
+        versionCode 5
+        versionName '1.0.4'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

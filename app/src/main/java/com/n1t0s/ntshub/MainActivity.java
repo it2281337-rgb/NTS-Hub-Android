@@ -38,7 +38,7 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 public final class MainActivity extends Activity {
-    private static final int BASE=0xff101115, NAV=0xff14151d, TEXT=0xfff4f4f7, MUTED=0xffb7bac5;
+    private static final int BASE=0xff101115, TEXT=0xfff4f4f7, MUTED=0xffb7bac5;
     private static final int[] ACCENT={0xffc2a9ff,0xffa0e9b4,0xffffb792};
     private static final String[] TITLE={"NTS Hub","Deadlock","GTA VI"};
     private final FrameLayout[] panes=new FrameLayout[3];
@@ -46,8 +46,7 @@ public final class MainActivity extends Activity {
     private final View[] errors=new View[3];
     private final ProgressBar[] progress=new ProgressBar[3];
     private final String[] last=new String[3];
-    private final TextView[] tabs=new TextView[3];
-    private LinearLayout root, bottom;
+    private LinearLayout root;
     private FrameLayout content, fullscreen;
     private TextView title;
     private View video;
@@ -107,26 +106,14 @@ public final class MainActivity extends Activity {
         title.setPadding(dp(8),0,0,0);appBar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView refresh=action("↻","Обновить");refresh.setOnClickListener(v->reload());
         appBar.addView(refresh,new LinearLayout.LayoutParams(dp(46),dp(46)));
-        TextView menu=action("⋮","Дополнительные действия");menu.setOnClickListener(v->menu(v));
+        TextView menu=action("⋮","Разделы и действия");menu.setOnClickListener(v->menu(v));
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(46),dp(46));mp.leftMargin=dp(4);appBar.addView(menu,mp);
 
         content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        bottom=new LinearLayout(this);bottom.setGravity(Gravity.CENTER_VERTICAL);bottom.setBackgroundColor(NAV);
-        bottom.setPadding(dp(7),dp(5),dp(7),dp(5));root.addView(bottom,new LinearLayout.LayoutParams(-1,dp(58)));
-        for(int i=0;i<tabs.length;i++){
-            int tab=i;
-            TextView button=tabs[i]=label(TITLE[i],14,MUTED);
-            button.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            button.setGravity(Gravity.CENTER);button.setFocusable(true);
-            button.setOnClickListener(v->showTab(tab,null));
-            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(0,-1,1);
-            bp.leftMargin=dp(2);bp.rightMargin=dp(2);bottom.addView(button,bp);
-        }
         if(Build.VERSION.SDK_INT>=30)surface.setOnApplyWindowInsetsListener((v,insets)->{
             Insets edges=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             Insets keyboard=insets.getInsets(WindowInsets.Type.ime());
             root.setPadding(edges.left,edges.top,edges.right,Math.max(edges.bottom,keyboard.bottom));
-            bottom.setVisibility(insets.isVisible(WindowInsets.Type.ime())?View.GONE:View.VISIBLE);
             return insets;
         });
         surface.requestApplyInsets();
@@ -140,9 +127,6 @@ public final class MainActivity extends Activity {
         if(newPage)installWeb(tab);
         for(int i=0;i<panes.length;i++){
             if(panes[i]!=null)panes[i].setVisibility(i==tab?View.VISIBLE:View.GONE);
-            tabs[i].setSelected(i==tab);
-            tabs[i].setTextColor(i==tab?ACCENT[i]:MUTED);
-            tabs[i].setBackground(tap(i==tab?0xff2a2435:NAV));
         }
         title.setText(TITLE[tab]);
         web[tab].onResume();
@@ -302,18 +286,22 @@ public final class MainActivity extends Activity {
     }
     private void menu(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
-        menu.getMenu().add(0,1,0,"Открыть в браузере");
-        menu.getMenu().add(0,2,1,"Поделиться страницей");
-        if(active!=Routes.HOME)menu.getMenu().add(0,3,2,"Вернуться в NTS Hub");
-        menu.getMenu().add(0,4,3,"Проверить обновления");
+        for(int i=0;i<TITLE.length;i++){
+            menu.getMenu().add(1,10+i,i,TITLE[i]).setCheckable(true).setChecked(i==active);
+        }
+        menu.getMenu().setGroupCheckable(1,true,true);
+        menu.getMenu().add(0,1,10,"Открыть в браузере");
+        menu.getMenu().add(0,2,11,"Поделиться страницей");
+        menu.getMenu().add(0,4,12,"Проверить обновления");
         menu.setOnMenuItemClickListener(item->{
             String url=last[active]==null?Routes.initial(active):last[active];
-            if(item.getItemId()==1)external(url);
+            int id=item.getItemId();
+            if(id>=10&&id<10+TITLE.length)showTab(id-10,null);
+            else if(id==1)external(url);
             else if(item.getItemId()==2){
                 Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,url);
                 startActivity(Intent.createChooser(send,"Поделиться"));
-            }else if(item.getItemId()==3)showTab(Routes.HOME,null);
-            else if(item.getItemId()==4)ReleaseUpdates.check(this,true);
+            }else if(id==4)ReleaseUpdates.check(this,true);
             return true;
         });menu.show();
     }
