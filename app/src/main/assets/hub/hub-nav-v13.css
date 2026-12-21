@@ -1,0 +1,9 @@
+.hubTop{justify-content:space-between}
+.hubWordmark{display:flex;align-items:center;gap:.8rem;min-width:0;white-space:nowrap}
+.hubIdeaButton{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:44px;max-width:100%;padding:.55rem .85rem;border:1px solid #aa83d6;border-radius:.72rem;color:#f8edff;background:linear-gradient(140deg,#4e3567,#39294d);box-shadow:0 6px 18px #13101871;text-decoration:none;letter-spacing:normal;line-height:1.2;font-size:.925rem;font-weight:750;transition:background .18s,border-color .18s,transform .15s}
+.hubIdeaButton svg{flex:none}
+.hubIdeaButton:hover{background:#5b4076;border-color:#e0bcf7;transform:translateY(-1px)}
+.hubIdeaButton:focus-visible{outline:2px solid #ead3ff;outline-offset:3px}
+.hubIdeaButton:active{transform:translateY(1px)}
+@media(max-width:420px){.hubWordmark{gap:.42rem;font-size:.78rem}.hubWordmark img{width:34px;height:34px}.hubIdeaButton{font-size:.84rem;padding:.45rem .55rem;gap:.35rem}}
+@media(max-width:335px){.hubIdeaButton svg{display:none}.hubWordmark img{width:30px;height:30px}}
