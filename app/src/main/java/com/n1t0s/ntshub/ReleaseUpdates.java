@@ -28,13 +28,16 @@ final class ReleaseUpdates {
     static void check(Activity activity, boolean manual) {
         long now = System.currentTimeMillis();
         android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS, 0);
-        long last = prefs.getLong("last_check", 0);
-        if (!manual && last <= now && now - last < INTERVAL) return;
+        long last = prefs.getLong("last_success", 0);
+        long attempt = prefs.getLong("last_attempt", 0);
+        if (!manual && ((last <= now && now - last < INTERVAL)
+            || (attempt <= now && now - attempt < 10L * 60L * 1000L))) return;
         if (!CHECKING.compareAndSet(false, true)) return;
-        if (!manual) prefs.edit().putLong("last_check", now).apply();
+        prefs.edit().putLong("last_attempt", now).apply();
         new Thread(() -> {
             try {
                 JSONObject release = getRelease();
+                prefs.edit().putLong("last_success", System.currentTimeMillis()).apply();
                 if (release == null) {
                     if (manual) message(activity, "Публичных обновлений пока нет.");
                     return;

@@ -3,6 +3,8 @@ name: Release Android APK
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['RELEASE_VERSION']
   workflow_dispatch:
 
 permissions:
@@ -50,6 +52,8 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$(cat RELEASE_VERSION)" == "$version" ]]
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Verify the Android signing tools
@@ -88,7 +92,7 @@ jobs:
             --out "$apk" unsigned/app-release-unsigned.apk
           bash scripts/verify-release.sh "$VERSION" "$apk"
       - name: Pass signed APK to publish job
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: nts-hub-signed
@@ -97,7 +101,7 @@ jobs:
           retention-days: 1
 
   publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
     needs: sign
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -115,13 +119,20 @@ jobs:
           VERSION: ${{ needs.sign.outputs.version }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" == "v$VERSION" ]]
+          tag="v$VERSION"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "$tag" ]]
+            target=(--verify-tag)
+          else
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            target=(--target "$GITHUB_SHA")
+          fi
           apk="signed/NTS-Hub-$VERSION.apk"
           test -s "$apk"
           latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
           if [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            [[ "$latest" != "$GITHUB_REF_NAME" ]]
-            [[ "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -1)" == "$GITHUB_REF_NAME" ]]
+            [[ "$latest" != "$tag" ]]
+            [[ "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -1)" == "$tag" ]]
           fi
-          gh release create "$GITHUB_REF_NAME" "$apk" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --latest --generate-notes --title "NTS Hub $VERSION"
+          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" \
+            "${target[@]}" --latest --generate-notes --title "NTS Hub $VERSION"

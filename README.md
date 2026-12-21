@@ -9,7 +9,7 @@ Android Studio с Android SDK Platform 35, Build Tools 35.0.0, JDK 17 и Gradle 
     ./test-routes.sh
     gradle --no-daemon :app:assembleRelease
 
-Ожидаемый неподписанный APK: app/build/outputs/apk/release/app-release-unsigned.apk. Сборка не использует секреты и не устанавливает приложение. Версия этой сборки: 1.0.4 (код 5).
+Ожидаемый неподписанный APK: app/build/outputs/apk/release/app-release-unsigned.apk. Сборка не использует секреты и не устанавливает приложение. Версия этой сборки: 1.0.5 (код 6).
 
 ## Обновления
 
