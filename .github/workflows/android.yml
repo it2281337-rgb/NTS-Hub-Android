@@ -8,6 +8,7 @@ on:
       - 'scripts/build-apk-linux.sh'
       - 'tests/**'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:

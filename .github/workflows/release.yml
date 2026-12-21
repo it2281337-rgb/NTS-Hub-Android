@@ -1,0 +1,127 @@
+name: Release Android APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nts-android-signed-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'it2281337-rgb/NTS-Hub-Android' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nts-hub-unsigned
+          path: unsigned
+      - name: Validate source and version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          version="$(sed -n "s/^[[:space:]]*versionName '\([0-9.]*\)'.*/\1/p" app/build.gradle)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Verify the Android signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nts-release-sdk"
+          cd "$RUNNER_TEMP/nts-release-sdk"
+          curl -fsSL --retry 2 https://dl.google.com/android/repository/build-tools_r35_linux.zip -o tools.zip
+          echo "bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88  tools.zip" | sha256sum -c
+          mkdir -p build-tools
+          unzip -q tools.zip -d build-tools
+          mv build-tools/android-15 build-tools/35.0.0
+      - name: Sign and validate the APK certificate
+        shell: bash
+        env:
+          NTS_ANDROID_KEYSTORE_B64: ${{ secrets.NTS_ANDROID_KEYSTORE_B64 }}
+          NTS_ANDROID_STORE_PASSWORD: ${{ secrets.NTS_ANDROID_STORE_PASSWORD }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$NTS_ANDROID_KEYSTORE_B64" || -z "$NTS_ANDROID_STORE_PASSWORD" ]]; then
+            echo "::error::Release signing secrets are missing"
+            exit 1
+          fi
+          umask 077
+          dir="$(mktemp -d "$RUNNER_TEMP/nts-key.XXXXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s' "$NTS_ANDROID_KEYSTORE_B64" | base64 --decode > "$dir/key.p12"
+          export ANDROID_HOME="$RUNNER_TEMP/nts-release-sdk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p signed
+          apk="signed/NTS-Hub-$VERSION.apk"
+          "$tools/apksigner" sign --ks "$dir/key.p12" --ks-key-alias nts-hub \
+            --ks-pass env:NTS_ANDROID_STORE_PASSWORD --min-sdk-version 26 \
+            --out "$apk" unsigned/app-release-unsigned.apk
+          bash scripts/verify-release.sh "$VERSION" "$apk"
+      - name: Pass signed APK to publish job
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nts-hub-signed
+          path: signed/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nts-hub-signed
+          path: signed
+      - name: Publish signed update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.sign.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" == "v$VERSION" ]]
+          apk="signed/NTS-Hub-$VERSION.apk"
+          test -s "$apk"
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          if [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            [[ "$latest" != "$GITHUB_REF_NAME" ]]
+            [[ "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -1)" == "$GITHUB_REF_NAME" ]]
+          fi
+          gh release create "$GITHUB_REF_NAME" "$apk" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --latest --generate-notes --title "NTS Hub $VERSION"
