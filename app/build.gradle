@@ -9,9 +9,8 @@ android {
         applicationId 'com.n1t0s.ntshub'
         minSdk 26
         targetSdk 35
-        // Proposed next number; compare with the installed release before shipping.
-        versionCode 6
-        versionName '1.0.5'
+        versionCode 7
+        versionName '1.0.6'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

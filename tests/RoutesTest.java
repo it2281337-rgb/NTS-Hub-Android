@@ -5,6 +5,15 @@ public final class RoutesTest {
         int actual = Routes.classify(url);
         if (actual != expected) throw new AssertionError(url + ": expected " + expected + ", got " + actual);
     }
+    private static void stays(int tab, String url, boolean expected) {
+        if (Routes.mayStayInTab(tab, url) != expected)
+            throw new AssertionError("Unexpected routing: " + url);
+    }
+    private static String encode(String value) {
+        try { return java.net.URLEncoder.encode(value, "UTF-8"); }
+        catch (Exception e) { throw new AssertionError(e); }
+    }
+
     public static void main(String[] args) {
         for (int idx = 0; idx < Routes.HOST.length; idx++) route(Routes.initial(idx), idx);
         route(Routes.initial(Routes.HOME) + "updates/", Routes.HOME);
@@ -21,6 +30,31 @@ public final class RoutesTest {
         route("file:///data/local/tmp/x", Routes.INVALID);
         route("intent://x", Routes.INVALID);
         route(null, Routes.INVALID);
+        for (String section : new String[]{"shelf/", "shelf-3d/", "account/", "profiles/", "changelog/"})
+            route(Routes.initial(Routes.HOME) + section, Routes.HOME);
+        String state = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+        String connect = "/account/connect?client_id=gta-vi&redirect_uri="
+            + encode(Routes.initial(Routes.GTA) + "auth/nts/callback")
+            + "&state=" + state + "&code_challenge=" + state + "&code_challenge_method=S256";
+        String hub = Routes.initial(Routes.HOME).replaceFirst("/$", "");
+        String callback = Routes.initial(Routes.GTA) + "auth/nts/callback?code=example&state=" + state;
+        stays(Routes.GTA, hub + connect, true);
+        stays(Routes.GTA, hub + "/account/?continue=" + encode(connect), true);
+        stays(Routes.GTA, callback, true);
+        stays(Routes.GTA, hub + "/account/", false);
+        stays(Routes.GTA, hub + "/shelf/", false);
+        stays(Routes.GTA, hub + connect + "&state=" + state, false);
+        stays(Routes.GTA, hub + connect + "#bad", false);
+        stays(Routes.GTA, hub + connect.replace("gta-vi", "other"), false);
+        stays(Routes.GTA, hub + connect.replace("S256", "plain"), false);
+        stays(Routes.GTA, hub + "/account/?continue=" + encode("//evil.test" + connect), false);
+        stays(Routes.GTA, hub + "/account/?continue=" + encode(connect + "&extra=1"), false);
+        stays(Routes.GTA, "https://evil.test" + connect, false);
+        stays(Routes.DEADLOCK, hub + connect, false);
+        if (!Routes.isGtaTransit(callback) || !Routes.isGtaTransit(hub + connect)
+            || !Routes.isGtaTransit(Routes.initial(Routes.GTA) + "auth/nts/start")
+            || Routes.isGtaTransit(Routes.initial(Routes.HOME) + "account/"))
+            throw new AssertionError("Account redirect must not be persisted or shared");
         System.out.println("Route tests passed.");
     }
 }

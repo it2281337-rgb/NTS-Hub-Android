@@ -62,7 +62,7 @@ public final class MainActivity extends Activity {
         if (state!=null){
             for(int i=0;i<last.length;i++){
                 final String path=state.getString("url"+i);
-                if(Routes.classify(path)==i) last[i]=path;
+                if(Routes.classify(path)==i&&!Routes.isGtaTransit(path)) last[i]=path;
             }
         }
         setup();
@@ -172,15 +172,16 @@ public final class MainActivity extends Activity {
                 if(!request.isForMainFrame())return false;
                 String url=request.getUrl().toString();
                 int dest=Routes.classify(url);
-                if(dest==tab)return false;
+                if(Routes.mayStayInTab(tab,url))return false;
                 if(active!=tab||!request.hasGesture())return true;
                 if(dest>=0)showTab(dest,url);
                 else if(dest==Routes.EXTERNAL)external(url);
                 return true;
             }
             @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){
-                if(Routes.classify(url)!=tab){w.stopLoading();return;}
-                last[tab]=url;failurePane.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
+                if(!Routes.mayStayInTab(tab,url)){w.stopLoading();return;}
+                if(!Routes.isGtaTransit(url))last[tab]=url;
+                failurePane.setVisibility(View.GONE);bar.setVisibility(View.VISIBLE);
             }
             @Override public void onPageFinished(WebView w,String url){bar.setVisibility(View.GONE);}
             @Override public void onReceivedError(WebView w,WebResourceRequest request,WebResourceError e){
@@ -234,7 +235,7 @@ public final class MainActivity extends Activity {
                 String mime=null;
                 if("GET".equals(request.getMethod())&&LOCAL_HUB.equals(uri.getScheme()+"://"+uri.getEncodedAuthority())){
                     if("/".equals(file)){file="/index.html";mime="text/html";}
-                    else if("/style.css".equals(file)||"/hub-nav-v13.css".equals(file))mime="text/css";
+                    else if("/style.css".equals(file)||"/hub-nav-v23.css".equals(file)||"/shared/hub-search-v1.css".equals(file))mime="text/css";
                     else if("/mark.svg".equals(file))mime="image/svg+xml";
                     else if("/youtube-avatar.webp".equals(file)||"/telegram-avatar.webp".equals(file))mime="image/webp";
                 }
@@ -247,8 +248,6 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest request){
                 if(active!=Routes.HOME||!request.isForMainFrame()||!request.hasGesture())return true;
                 String url=request.getUrl().toString();
-                if((LOCAL_HUB+"/ideas/").equals(url))url=Routes.initial(Routes.HOME)+"ideas/";
-                if((LOCAL_HUB+"/updates/").equals(url))url=Routes.initial(Routes.HOME)+"updates/";
                 int dest=Routes.classify(url);
                 if(dest==Routes.HOME)open(Routes.HOME,url);
                 else if(dest>=0)showTab(dest,url);
@@ -262,7 +261,8 @@ public final class MainActivity extends Activity {
 
     private void open(int tab,String url){
         if(web[tab]==null||Routes.classify(url)!=tab)return;
-        last[tab]=url;errors[tab].setVisibility(View.GONE);web[tab].loadUrl(url);
+        if(!Routes.isGtaTransit(url))last[tab]=url;
+        errors[tab].setVisibility(View.GONE);web[tab].loadUrl(url);
     }
     private void pauseWeb(WebView view) {
         if(view!=null){
@@ -290,6 +290,11 @@ public final class MainActivity extends Activity {
             menu.getMenu().add(1,10+i,i,TITLE[i]).setCheckable(true).setChecked(i==active);
         }
         menu.getMenu().setGroupCheckable(1,true,true);
+        menu.getMenu().add(2,20,3,"Игровая полка");
+        menu.getMenu().add(2,21,4,"Обновления игр");
+        menu.getMenu().add(2,22,5,"Журнал проектов");
+        menu.getMenu().add(2,23,6,"Аккаунт NTS");
+        menu.getMenu().add(2,24,7,"Предложить идею");
         menu.getMenu().add(0,1,10,"Открыть в браузере");
         menu.getMenu().add(0,2,11,"Поделиться страницей");
         menu.getMenu().add(0,4,12,"Проверить обновления");
@@ -297,7 +302,10 @@ public final class MainActivity extends Activity {
             String url=last[active]==null?Routes.initial(active):last[active];
             int id=item.getItemId();
             if(id>=10&&id<10+TITLE.length)showTab(id-10,null);
-            else if(id==1)external(url);
+            else if(id>=20&&id<=24){
+                String[] sections={"shelf/","updates/","changelog/","account/","ideas/"};
+                showTab(Routes.HOME,Routes.initial(Routes.HOME)+sections[id-20]);
+            }else if(id==1)external(url);
             else if(item.getItemId()==2){
                 Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,url);
                 startActivity(Intent.createChooser(send,"Поделиться"));
@@ -317,6 +325,9 @@ public final class MainActivity extends Activity {
     private void back(){
         if(video!=null){hideVideo();return;}
         WebView w=web[active];
+        if(w!=null&&active==Routes.GTA&&Routes.isGtaTransit(w.getUrl())){
+            open(Routes.GTA,Routes.initial(Routes.GTA)+"login");return;
+        }
         if(w!=null&&w.canGoBack()&&errors[active].getVisibility()!=View.VISIBLE){w.goBack();return;}
         if(active!=Routes.HOME){showTab(Routes.HOME,null);return;}
         finish();
@@ -329,7 +340,7 @@ public final class MainActivity extends Activity {
         out.putInt("tab",active);
         for(int i=0;i<last.length;i++){
             String url=last[i];
-            if(url!=null&&!url.contains("?")&&!url.contains("#"))out.putString("url"+i,url);
+            if(url!=null&&!Routes.isGtaTransit(url)&&!url.contains("?")&&!url.contains("#"))out.putString("url"+i,url);
         }
         super.onSaveInstanceState(out);
     }
